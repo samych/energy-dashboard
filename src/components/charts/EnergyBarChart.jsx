@@ -1,13 +1,15 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { dataTween, rankingSpring, noMotion } from '../../config/motion-config';
-import { useState } from "react";
-import { max, scaleBand, scaleLinear, sum } from "d3";
+import { useMemo, useState } from "react";
+import { max, scaleBand, scaleLinear } from "d3";
 
 import { energyColors } from "../../config/energy-colors";
 import { hasValue, completeSum } from "../../config/energy-values";
 import { sources, keys } from "../../config/energy-sources";
 import { formatNumber, formatPercent, formatUnit } from "../../design-system/eprs-format";
 import useWidth from "../../hooks/useChartWidth";
+
+import useTextWidth from "../../hooks/useTextWidth";
 
 /* Horizontal energy sources ranking */
 export default function EnergyBarChart({ row }) {
@@ -19,18 +21,29 @@ export default function EnergyBarChart({ row }) {
   const [dismissed, setDismissed] = useState(false);
 
   // Rank sources and calculate their share of the displayed energy mix
-  const values = sources
+  const values = useMemo(() => sources
     .map(s => ({ ...s, value: row?.[s.key] ?? null }))
-    .sort((a, b) => (b.value ?? -Infinity) === (a.value ?? -Infinity) ? 0 : (b.value ?? -Infinity) - (a.value ?? -Infinity));
+    .sort((a, b) => (b.value ?? -Infinity) === (a.value ?? -Infinity) ? 0 : (b.value ?? -Infinity) - (a.value ?? -Infinity)), [row]);
 
   const total = completeSum(row, keys);
   const share = d => total > 0 && hasValue(d.value) ? formatPercent(d.value / total * 100) : "N/A";
   const rank = d => total !== null && hasValue(d.value) ? `${values.findIndex(v => v.value === d.value) + 1} / ${values.length}` : "N/A";
 
   // Chart dimensions and scales
-  const margin = { top: 22, right: 90, bottom: 28, left: 125 };
+  const labels = useMemo(() => sources.map(s => s.label), []);
+  const numbers = useMemo(() => values.map(d => formatNumber(d.value)), [values]);
+  const labelWidth = useTextWidth(ref, '.axis-label', labels, width);
+  const numberWidth = useTextWidth(ref, '.bar-value', numbers, width);
+  const margin = {
+    top: 22,
+    right: (numberWidth ?? 82) + 8 + 4,
+    bottom: 28,
+    left: (labelWidth ?? 145) + 12 + 4,
+  };
+  // Preserve readable labels on very narrow screens with horizontal scrolling.
+  const chartWidth = Math.max(width, margin.left + margin.right + 48);
   const height = 390;
-  const w = Math.max(1, width - margin.left - margin.right);
+  const w = Math.max(1, chartWidth - margin.left - margin.right);
   const y = scaleBand()
     .domain(values.map(d => d.key))
     .range([0, 330])
@@ -52,9 +65,10 @@ export default function EnergyBarChart({ row }) {
   // Chart rendering
   return (
     <div ref={ref} className="chart-body">
+      <div style={{ overflowX: chartWidth > width ? "auto" : "visible" }}>
       <svg
-        width="100%"
-        viewBox={`0 0 ${width} ${height}`}
+        width={chartWidth}
+        viewBox={`0 0 ${chartWidth} ${height}`}
         role="group"
         aria-label={`Energy sources ranking for ${row?.year ?? "selected year"} in TWh`}
       >
@@ -77,7 +91,7 @@ export default function EnergyBarChart({ row }) {
               }}
             >
               {/* Full-row interaction target, including zero-value sources */}
-              <rect x={-margin.left} y={0} width={width} height={y.bandwidth()} fill="transparent" aria-hidden="true" />
+              <rect x={-margin.left} y={0} width={chartWidth} height={y.bandwidth()} fill="transparent" aria-hidden="true" />
 
               {/* Source label */}
               <text x={-12} y={y.bandwidth() / 2} dominantBaseline="middle" textAnchor="end" className="axis-label" aria-hidden="true">
@@ -95,6 +109,7 @@ export default function EnergyBarChart({ row }) {
           ))}
         </g>
       </svg>
+      </div>
 
       {/* Tooltip — visual equivalent of the accessible bar description */}
       {active && row && (
