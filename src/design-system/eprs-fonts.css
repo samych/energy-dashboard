@@ -1,0 +1,16 @@
+/* ==================================================
+   ENERGY DASHBOARD — PUBLIC TYPOGRAPHY
+   ================================================== */
+
+@import '@fontsource-variable/roboto-condensed';
+
+:root {
+    --font-dashboard: "Roboto Condensed Variable", sans-serif;
+
+    --font-light: 300;
+    --font-regular: 400;
+    --font-medium: 500;
+    --font-semibold: 600;
+    --font-bold: 700;
+    --font-ultra: 900;
+}
